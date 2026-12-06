@@ -410,16 +410,49 @@ describe('whoamiAction', () => {
     spy.mockRestore();
   });
 
-  it('shows env-based auth when MASTRA_API_TOKEN is set', async () => {
+  it('shows env-based auth when MASTRA_API_TOKEN is set and verifies', async () => {
     process.env.MASTRA_API_TOKEN = 'env-token';
+    mockVerifyToken.mockResolvedValue(true);
 
     const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
     const { whoamiAction } = await import('./whoami.js');
     await whoamiAction();
 
+    expect(mockVerifyToken).toHaveBeenCalledWith('env-token');
     const output = spy.mock.calls.map(c => c[0]).join('\n');
-    expect(output).toContain('MASTRA_API_TOKEN');
+    expect(output).toContain('Authenticated via MASTRA_API_TOKEN');
     spy.mockRestore();
+  });
+
+  it('does not report a MASTRA_API_TOKEN that does not verify as authenticated', async () => {
+    process.env.MASTRA_API_TOKEN = 'env-token';
+    mockVerifyToken.mockResolvedValue(false);
+
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { whoamiAction } = await import('./whoami.js');
+    await expect(whoamiAction()).rejects.toThrow(/MASTRA_API_TOKEN is set but could not be verified/);
+
+    expect(mockVerifyToken).toHaveBeenCalledWith('env-token');
+    const output = spy.mock.calls.map(c => c[0]).join('\n');
+    expect(output).not.toContain('Authenticated');
+    spy.mockRestore();
+  });
+
+  it('exits 1 through wrapAction when MASTRA_API_TOKEN does not verify', async () => {
+    process.env.MASTRA_API_TOKEN = 'env-token';
+    mockVerifyToken.mockResolvedValue(false);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { whoamiAction } = await import('./whoami.js');
+      const { wrapAction } = await import('../utils.js');
+      wrapAction(whoamiAction)();
+      await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^Error: MASTRA_API_TOKEN is set/));
+    } finally {
+      exitSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
   });
 });
 

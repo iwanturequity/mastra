@@ -1,10 +1,16 @@
 import { fetchOrgs } from './api.js';
-import { loadCredentials, getCurrentOrgId } from './credentials.js';
+import { loadCredentials, getCurrentOrgId, verifyToken } from './credentials.js';
+import { API_TOKEN_UNVERIFIED_MESSAGE } from './login.js';
 
 export async function whoamiAction() {
   const envToken = process.env.MASTRA_API_TOKEN;
 
   if (envToken) {
+    // Check the token first: a revoked one would show as authenticated here,
+    // then fail on the next command.
+    if (!(await verifyToken(envToken))) {
+      throw new Error(API_TOKEN_UNVERIFIED_MESSAGE);
+    }
     const orgId = process.env.MASTRA_ORG_ID ?? (await getCurrentOrgId());
     console.info('\n  Authenticated via MASTRA_API_TOKEN');
     if (orgId) {
